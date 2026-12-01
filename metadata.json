@@ -1,0 +1,6 @@
+{
+  "name": "PrismVR",
+  "description": "Casque VR Cardboard 120Hz affichant votre écran PC dans des écrans flottants courbés avec bordures lumineuses et aurora dynamique violet, rouge et bleu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">PrismVR</string>
+    <string name="app_tagline">Bureau Spatial PC • 120 Hz Cardboard</string>
+
+    <string name="nav_connect">Liaison</string>
+    <string name="nav_studio">Espace VR</string>
+    <string name="nav_optics">Optique</string>
+    <string name="nav_host">Serveur PC</string>
+
+    <string name="launch_vr_cta">Lancer le Casque VR</string>
+    <string name="launch_calibration_cta">Test Optique 120 Hz</string>
+    <string name="connect_usb_title">Liaison USB-C Directe</string>
+    <string name="connect_usb_subtitle">Latence minimale via adb reverse (127.0.0.1:9876)</string>
+    <string name="scan_lan_button">Scanner le Wi-Fi</string>
+    <string name="manual_connection_title">Connexion Directe PC</string>
+    <string name="ping_test_button">Tester la liaison</string>
+
+    <string name="vr_recenter_hint">Volume + / - ou double tap pour recentrer</string>
+    <string name="vr_exit_cd">Quitter le mode VR</string>
+    <string name="vr_recenter_cd">Recentrer la vue</string>
+    <string name="vr_toggle_stereo_cd">Basculer Stéréo Cardboard / Mono</string>
+    <string name="vr_toggle_hud_cd">Afficher ou masquer la télémétrie</string>
+    <string name="vr_settings_cd">Réglages rapides VR</string>
+    <string name="hero_banner_cd">Aperçu immersif PrismVR avec trois écrans flottants courbés et aurora violet, rouge et bleu</string>
+</resources>
