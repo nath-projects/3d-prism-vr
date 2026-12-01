@@ -80,6 +80,7 @@ fun OpticsScreen(
     joyConStatus: JoyConStatusSnapshot,
     onRefreshJoyCons: () -> Unit,
     onRecenterJoyCons: () -> Unit,
+    onOpenHandCalibration: () -> Unit,
     onUpdateSettings: (VrSettings) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -504,6 +505,34 @@ fun OpticsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = if (hasCamPerm) PrismEmerald else InkSecondary
                     )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF38F2E6).copy(alpha = 0.16f))
+                            .border(1.2.dp, Color(0xFF38F2E6).copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenHandCalibration)
+                            .testTag("optics_hand_calibration_button")
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CenterFocusStrong,
+                            contentDescription = null,
+                            tint = Color(0xFF38F2E6),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Calibrer le centrage des mains",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
@@ -527,7 +556,7 @@ fun OpticsScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = "Réglages Joy-Con + Arm Tracking",
+                                text = "Réglages Joy-Con 6DoF",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = InkPrimary
                             )
@@ -630,7 +659,7 @@ fun OpticsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     PrismToggleRow(
-                        title = "Activer le mode Joy-Con + Arm Tracking",
+                        title = "Activer le mode Joy-Con 6DoF",
                         subtitle = "Appairez vos Joy-Con en Bluetooth sur le S23 Ultra (ou via le Pont PC UDP 9878). Gâchettes ZL/ZR = peindre/saisir, L3/R3/+/- = recentrer.",
                         checked = isJoyConArmMode,
                         onCheckedChange = { enabled ->
@@ -795,7 +824,7 @@ private fun JoyConStatusPill(
         Text(
             text = when {
                 connected && hasImu -> "Gyro actif • ${if (imuHz > 0) "${imuHz}Hz" else "120Hz"}"
-                connected -> "Boutons BT • Arm Caméra"
+                connected -> "Boutons BT • Suivi Optique"
                 else -> "En attente Bluetooth"
             },
             style = MaterialTheme.typography.labelSmall,

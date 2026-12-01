@@ -140,7 +140,10 @@ data class TrackedHandPose(
     val joyConQw: Float = 1f,
     val joyConQx: Float = 0f,
     val joyConQy: Float = 0f,
-    val joyConQz: Float = 0f
+    val joyConQz: Float = 0f,
+    val palmU: Float = 0.5f,
+    val palmV: Float = 0.5f,
+    val normLandmarks2d: FloatArray = FloatArray(42)
 ) {
     /** Unified primary VR selection trigger: closing a FIST or PINCHING both select cleanly! */
     val isSelecting: Boolean
@@ -211,6 +214,12 @@ class UltraWideHandTracker(private val context: Context) {
 
     @Volatile
     var joyConVisualTrackingActive: Boolean = false
+
+    @Volatile
+    var publishCalibrationPreview: Boolean = false
+    private val _calibrationPreviewBitmap = MutableStateFlow<Bitmap?>(null)
+    val calibrationPreviewBitmap: StateFlow<Bitmap?> = _calibrationPreviewBitmap.asStateFlow()
+    private var lastPreviewPublishNs = 0L
 
     @Volatile
     private var latestVisualJoyConLeft = VisualJoyConObservation()
@@ -503,6 +512,7 @@ class UltraWideHandTracker(private val context: Context) {
             latestPoseArms = emptyList()
             lastPoseArmsNs = 0L
         }
+        _calibrationPreviewBitmap.value = null
         _statusLabel.value = "Hand Tracking inactif"
     }
 
@@ -727,7 +737,8 @@ class UltraWideHandTracker(private val context: Context) {
     private fun processCameraFrame(image: android.media.Image) {
         val hLandmarker = handLandmarker
         val runVisualJc = joyConVisualTrackingActive
-        if (hLandmarker == null && !runVisualJc) return
+        val showPreview = publishCalibrationPreview
+        if (hLandmarker == null && !runVisualJc && !showPreview) return
         val nowNs = System.nanoTime()
 
         // Anti-stall watchdog for neural hand landmarker
@@ -739,7 +750,7 @@ class UltraWideHandTracker(private val context: Context) {
         }
 
         val runHand = hLandmarker != null && isInferenceBusy.compareAndSet(false, true)
-        if (!runHand && !runVisualJc) return
+        if (!runHand && !runVisualJc && !showPreview) return
 
         val displayRot = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
         val displayDeg = when (displayRot) {
@@ -755,6 +766,13 @@ class UltraWideHandTracker(private val context: Context) {
         bitmapIndex = (bitmapIndex + 1) % bitmapPool.size
         val targetBitmap = bitmapPool[bitmapIndex]
         yuvToArgbBitmapFast(image, targetBitmap, flip180)
+
+        if (showPreview && (nowNs - lastPreviewPublishNs) >= 55_000_000L) {
+            lastPreviewPublishNs = nowNs
+            val previewW = (frameW / 2).coerceAtLeast(240)
+            val previewH = (frameH / 2).coerceAtLeast(180)
+            _calibrationPreviewBitmap.value = Bitmap.createScaledBitmap(targetBitmap, previewW, previewH, false)
+        }
 
         // Direct 0.6x Optical Joy-Con 3D Spatial Detection (< 0.8ms on 640x480!)
         if (runVisualJc) {
@@ -1311,12 +1329,17 @@ class UltraWideHandTracker(private val context: Context) {
         // 1. Rotation-Invariant 6-Chord Palm Depth fused with Rigid Palm PnP (ZERO depth pumping!)
         val normU = FloatArray(21)
         val normV = FloatArray(21)
+        val flatNorm2d = FloatArray(42)
         val worldX = FloatArray(21)
         val worldY = FloatArray(21)
         val worldZ = FloatArray(21)
         for (i in 0 until 21) {
-            normU[i] = normLms[i].x()
-            normV[i] = normLms[i].y()
+            val u = normLms[i].x()
+            val v = normLms[i].y()
+            normU[i] = u
+            normV[i] = v
+            flatNorm2d[i * 2] = u
+            flatNorm2d[i * 2 + 1] = v
             worldX[i] = worldLms[i].x()
             worldY[i] = worldLms[i].y()
             worldZ[i] = worldLms[i].z()
@@ -1465,7 +1488,8 @@ class UltraWideHandTracker(private val context: Context) {
             palmV = cand.palmV,
             confidence = cand.handednessScore,
             nowNs = nowNs,
-            isDirectHandObs = true
+            isDirectHandObs = true,
+            normLandmarks2d = flatNorm2d
         )
     }
 
@@ -1502,6 +1526,7 @@ class UltraWideHandTracker(private val context: Context) {
         // Smooth local 21-joint pose offsets relative to palm center
         val obsLocalOffsets = FloatArray(63)
         val renderLocalOffsets = FloatArray(63)
+        val obsNormLandmarks2d = FloatArray(42)
 
         // Smooth visual forearm joints + averaged straight pointer ray
         var obsElbowX = if (isRight) 0.22f else -0.22f
@@ -1698,7 +1723,8 @@ class UltraWideHandTracker(private val context: Context) {
             palmV: Float,
             confidence: Float,
             nowNs: Long,
-            isDirectHandObs: Boolean = true
+            isDirectHandObs: Boolean = true,
+            normLandmarks2d: FloatArray? = null
         ) {
             missingFrames = 0
             consecutiveHits++
@@ -1708,6 +1734,9 @@ class UltraWideHandTracker(private val context: Context) {
             this.lastPalmU = palmU
             this.lastPalmV = palmV
             this.confidence = confidence
+            if (normLandmarks2d != null && normLandmarks2d.size >= 42) {
+                System.arraycopy(normLandmarks2d, 0, obsNormLandmarks2d, 0, 42)
+            }
 
             if (!isActive) {
                 smoothNormalX = analysis.palmNormalX
@@ -1935,7 +1964,10 @@ class UltraWideHandTracker(private val context: Context) {
                 elbowZ = renderElbowZ,
                 shoulderX = renderShoulderX,
                 shoulderY = renderShoulderY,
-                shoulderZ = renderShoulderZ
+                shoulderZ = renderShoulderZ,
+                palmU = lastPalmU,
+                palmV = lastPalmV,
+                normLandmarks2d = obsNormLandmarks2d.copyOf()
             )
         }
     }

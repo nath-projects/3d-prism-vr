@@ -1678,4 +1678,162 @@ class VrTrackingMathTest {
             kotlin.math.abs(pushPose.linAccY) < 0.35f
         )
     }
+
+    @Test
+    fun joyConTopLaser_isCollinearWith3dControllerTopTipInFrontAndTiltedPoses() {
+        val engine = HybridHandFusionEngine()
+        val settings = VrSettings(
+            handControlMode = com.example.data.HandControlMode.JOYCON_ARM_TRACKING,
+            joyConHybridEnabled = true,
+            handTrackingEnabled = true,
+            joyConSmoothing = 0.05f
+        )
+        val emptyCam = HandTrackingFrame()
+
+        // 1. Neutral Joy-Con (R) held straight in front: laser shoots straight -Z from exact top nozzle (+0.061m along rayDir)
+        val neutralRight = JoyConHandPose(
+            isConnected = true, hasImu = true, isRightHand = true,
+            qw = 1f, qx = 0f, qy = 0f, qz = 0f, imuRateHz = 120
+        )
+        var frame = emptyCam
+        repeat(35) {
+            frame = engine.fusePoses(1f / 120f, settings, emptyCam, JoyConHandPose(isRightHand = false), neutralRight)
+        }
+        val rh = frame.rightHand
+        assertTrue(rh.isDetected && rh.isJoyConHeld)
+        assertTrue("Neutral Joy-Con held straight must shoot along -Z (got z=${rh.rayDirZ})", rh.rayDirZ < -0.999f)
+        assertEquals(
+            rh.palmX + rh.rayDirX * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            rh.rayOriginX,
+            1e-4f
+        )
+        assertEquals(
+            rh.palmY + rh.rayDirY * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            rh.rayOriginY,
+            1e-4f
+        )
+        assertEquals(
+            rh.palmZ + rh.rayDirZ * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            rh.rayOriginZ,
+            1e-4f
+        )
+
+        // 2. Tilted Left Joy-Con (30° up, 25° right): rayOrigin remains collinear on top tip along joyConQ * (0,0,-1)
+        val cp = cos(Math.toRadians(15.0)).toFloat(); val sp = sin(Math.toRadians(15.0)).toFloat()
+        val cy = cos(Math.toRadians(-12.5)).toFloat(); val sy = sin(Math.toRadians(-12.5)).toFloat()
+        val qw = cy * cp; val qx = cy * sp; val qy = sy * cp; val qz = -sy * sp
+        val tiltedLeft = JoyConHandPose(
+            isConnected = true, hasImu = true, isRightHand = false,
+            qw = qw, qx = qx, qy = qy, qz = qz, imuRateHz = 120
+        )
+        repeat(45) {
+            frame = engine.fusePoses(1f / 120f, settings, emptyCam, tiltedLeft, neutralRight)
+        }
+        val lh = frame.leftHand
+        val expectedDir = FloatArray(3)
+        HybridHandFusionEngine.rotateVecByQuaternion(0f, 0f, -1f, lh.joyConQw, lh.joyConQx, lh.joyConQy, lh.joyConQz, expectedDir)
+        assertEquals(expectedDir[0], lh.rayDirX, 0.02f)
+        assertEquals(expectedDir[1], lh.rayDirY, 0.02f)
+        assertEquals(expectedDir[2], lh.rayDirZ, 0.02f)
+        assertEquals(
+            lh.palmX + lh.rayDirX * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            lh.rayOriginX,
+            1e-4f
+        )
+        assertEquals(
+            lh.palmY + lh.rayDirY * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            lh.rayOriginY,
+            1e-4f
+        )
+        assertEquals(
+            lh.palmZ + lh.rayDirZ * HybridHandFusionEngine.JOYCON_LASER_NOZZLE_OFFSET_M,
+            lh.rayOriginZ,
+            1e-4f
+        )
+    }
+
+    @Test
+    fun joyConChannelState_gyroBeforeAccelStartupRaceAndRotationVectorTare() {
+        // 1. Simulate gyro packet arriving BEFORE any accel sample while Joy-Con (R) is held upright (gravity on +rawX)
+        val ch = JoyConControllerManager.JoyConChannelState(isRight = true)
+        ch.btConnected = true
+        ch.btSensorAttached = true
+        ch.axisProfile = com.example.vr.ImuAxisProfile.JOYCON_RIGHT
+
+        var ts = 1_000_000_000L
+        ch.onGyroSample(0f, 0f, 0f, ts, ts) // Gyro before accel!
+        ch.onAccelSample(9.81f, 0f, 0f)     // First accel establishes upright grip basis -> must auto-re-tare cleanly!
+        ts += 8_333_333L
+        ch.onGyroSample(0f, 0f, 0f, ts, ts)
+
+        var pose = ch.sample(nowNs = ts, dtSec = 1f / 120f, sensitivity = 1.0f, smoothing = 0.05f)
+        repeat(20) {
+            pose = ch.sample(nowNs = ts, dtSec = 1f / 120f, sensitivity = 1.0f, smoothing = 0.05f)
+        }
+        val fwd = FloatArray(3)
+        HybridHandFusionEngine.rotateVecByQuaternion(0f, 0f, -1f, pose.qw, pose.qx, pose.qy, pose.qz, fwd)
+        assertTrue("Auto re-tare on first grip basis must aim straight -Z (got z=${fwd[2]})", fwd[2] < -0.99f)
+
+        // 2. Absolute rotation vector + tare: rotating 90° yaw should still map gravity & forward cleanly when tared
+        val absCh = JoyConControllerManager.JoyConChannelState(isRight = true)
+        absCh.btConnected = true
+        absCh.btSensorAttached = true
+        absCh.axisProfile = com.example.vr.ImuAxisProfile.GENERIC_OPENGL
+        val c45 = cos(Math.toRadians(45.0)).toFloat()
+        val s45 = sin(Math.toRadians(45.0)).toFloat()
+        // Controller raw orientation is rotated +90° around Y; gravity in local sensor is (0, +9.81, 0)
+        val absTs = 2_000_000_000L
+        absCh.onRotationVectorSample(floatArrayOf(0f, s45, 0f, c45), absTs)
+        absCh.onAccelSample(0f, 9.81f, 0f)
+        absCh.tareCurrentOrientation()
+        // Forward linear push (+3 m/s² along local -Z) must map to tared world -Z after 90° yaw tare!
+        repeat(4) {
+            absCh.onAccelSample(0f, 9.81f, -3.0f)
+        }
+        val absPose = absCh.sample(nowNs = absTs, dtSec = 1f / 120f, sensitivity = 1.0f, smoothing = 0.05f)
+        assertTrue("Tared absolute rotation vector must zero out gravity on Y (got ${absPose.linAccY})", kotlin.math.abs(absPose.linAccY) < 0.25f)
+        assertTrue("Tared forward push must map to -Z in user world frame (got linAccZ=${absPose.linAccZ})", absPose.linAccZ < -2.2f)
+    }
+
+    @Test
+    fun handCalibrationEvaluator_guidesOffCenterHandsAndLocksWhenCentered() {
+        val sel = com.example.data.TrackingHandSelection.BOTH
+
+        // 1. Left hand missing, right hand off-center -> prompts user cleanly and holdProgress stays 0
+        val offCenterFrame = HandTrackingFrame(
+            leftHand = TrackedHandPose(isDetected = false, isRightHand = false),
+            rightHand = TrackedHandPose(
+                isDetected = true, isRightHand = true, visibilityAlpha = 1f,
+                palmU = 0.85f, palmV = 0.75f, palmZ = -0.45f
+            )
+        )
+        val step1 = com.example.vr.HandCalibrationEvaluator.stepEvaluation(offCenterFrame, sel, 0.25f, 0.05f)
+        assertFalse(step1.allTargetsAligned)
+        assertTrue("Hold progress must decay when hand is missing", step1.holdProgress < 0.25f)
+        assertEquals(com.example.vr.CalibrationTargetStatus.MISSING, step1.leftFeedback?.status)
+        assertEquals(com.example.vr.CalibrationTargetStatus.OFF_CENTER, step1.rightFeedback?.status)
+
+        // 2. Both hands TOO_CLOSE (< 25 cm) -> flags TOO_CLOSE
+        val tooCloseFrame = HandTrackingFrame(
+            leftHand = TrackedHandPose(isDetected = true, isRightHand = false, visibilityAlpha = 1f, palmU = 0.35f, palmV = 0.52f, palmZ = -0.18f),
+            rightHand = TrackedHandPose(isDetected = true, isRightHand = true, visibilityAlpha = 1f, palmU = 0.65f, palmV = 0.52f, palmZ = -0.18f)
+        )
+        val stepClose = com.example.vr.HandCalibrationEvaluator.stepEvaluation(tooCloseFrame, sel, 0f, 0.05f)
+        assertEquals(com.example.vr.CalibrationTargetStatus.TOO_CLOSE, stepClose.leftFeedback?.status)
+
+        // 3. Both hands centered at ideal 45cm for 1.2s -> accumulates smoothly to 100% locked!
+        val centeredFrame = HandTrackingFrame(
+            leftHand = TrackedHandPose(isDetected = true, isRightHand = false, visibilityAlpha = 1f, palmU = 0.35f, palmV = 0.52f, palmZ = -0.45f),
+            rightHand = TrackedHandPose(isDetected = true, isRightHand = true, visibilityAlpha = 1f, palmU = 0.65f, palmV = 0.52f, palmZ = -0.45f)
+        )
+        var progress = 0f
+        var snap = com.example.vr.HandCalibrationEvaluator.stepEvaluation(centeredFrame, sel, 0f, 0.05f)
+        repeat(25) {
+            snap = com.example.vr.HandCalibrationEvaluator.stepEvaluation(centeredFrame, sel, progress, 0.05f)
+            progress = snap.holdProgress
+        }
+        assertTrue("Centered hands must align both targets", snap.allTargetsAligned)
+        assertTrue("Holding centered hands must lock at 100%", snap.isLocked)
+        assertEquals(1.0f, snap.recommendedDepthScale, 0.02f)
+    }
 }

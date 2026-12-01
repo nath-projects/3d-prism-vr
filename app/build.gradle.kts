@@ -143,3 +143,32 @@ dependencies {
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+abstract class ExportVisibleApkTask : org.gradle.api.DefaultTask() {
+  @get:org.gradle.api.tasks.InputFile
+  abstract val sourceApk: org.gradle.api.file.RegularFileProperty
+
+  @get:org.gradle.api.tasks.OutputFile
+  abstract val targetApk: org.gradle.api.file.RegularFileProperty
+
+  @org.gradle.api.tasks.TaskAction
+  fun copyApk() {
+    val src = sourceApk.get().asFile
+    val dst = targetApk.get().asFile
+    if (!src.exists()) return
+    dst.parentFile?.mkdirs()
+    src.copyTo(dst, overwrite = true)
+    val sizeMb = src.length() / (1024.0 * 1024.0)
+    logger.lifecycle("PrismVR visible APK updated: apk/${dst.name} (${"%.2f".format(sizeMb)} MB)")
+  }
+}
+
+val exportVisibleApk = tasks.register<ExportVisibleApkTask>("exportVisibleApk") {
+  sourceApk.set(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+  targetApk.set(rootProject.layout.projectDirectory.file("apk/PrismVR-debug.apk"))
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+  finalizedBy(exportVisibleApk)
+}
+

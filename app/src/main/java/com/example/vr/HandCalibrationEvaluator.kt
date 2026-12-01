@@ -1,7 +1,6 @@
 package com.example.vr
 
 import com.example.data.TrackingHandSelection
-import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 

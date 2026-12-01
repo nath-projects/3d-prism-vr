@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.AuroraBackdrop
 import com.example.ui.screens.ConnectScreen
+import com.example.ui.screens.HandCalibrationModal
 import com.example.ui.screens.HostServerScreen
 import com.example.ui.screens.OpticsScreen
 import com.example.ui.screens.StudioScreen
@@ -92,6 +93,7 @@ fun PrismApp(viewModel: PrismViewModel) {
     }
 
     var currentTab by rememberSaveable { mutableStateOf(PrismTab.CONNECT) }
+    var showHandCalibration by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Persistent animated violet / crimson red / electric blue aurora backdrop
@@ -151,7 +153,8 @@ fun PrismApp(viewModel: PrismViewModel) {
                             discoveredPcs = discoveredPcs,
                             isScanning = isScanning,
                             pingResult = pingResult,
-                            onNavigateToHost = { currentTab = PrismTab.HOST }
+                            onNavigateToHost = { currentTab = PrismTab.HOST },
+                            onOpenHandCalibration = { showHandCalibration = true }
                         )
                     }
                 }
@@ -204,10 +207,19 @@ fun PrismApp(viewModel: PrismViewModel) {
                         isScanning = isScanning,
                         pingResult = pingResult,
                         onNavigateToHost = { currentTab = PrismTab.HOST },
+                        onOpenHandCalibration = { showHandCalibration = true },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
             }
+        }
+
+        if (showHandCalibration) {
+            HandCalibrationModal(
+                settings = settings,
+                onUpdateSettings = viewModel::updateSettings,
+                onDismiss = { showHandCalibration = false }
+            )
         }
     }
 }
@@ -223,6 +235,7 @@ private fun PrismTabContent(
     isScanning: Boolean,
     pingResult: PingDiagnosticResult,
     onNavigateToHost: () -> Unit,
+    onOpenHandCalibration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (currentTab) {
@@ -241,6 +254,7 @@ private fun PrismTabContent(
             onLaunchVrPaint = viewModel::launchStandaloneVrPaint,
             onLaunchLocalApp = viewModel::launchLocalVrApp,
             onLaunchCalibration = viewModel::launchOpticalCalibration120Hz,
+            onOpenHandCalibration = onOpenHandCalibration,
             onOpenHostTab = onNavigateToHost,
             modifier = modifier
         )
@@ -255,6 +269,7 @@ private fun PrismTabContent(
             joyConStatus = joyConStatus,
             onRefreshJoyCons = viewModel::refreshJoyCons,
             onRecenterJoyCons = viewModel::recenterJoyCons,
+            onOpenHandCalibration = onOpenHandCalibration,
             onUpdateSettings = viewModel::updateSettings,
             modifier = modifier
         )

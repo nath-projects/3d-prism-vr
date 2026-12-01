@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Computer
@@ -102,6 +103,7 @@ fun ConnectScreen(
     onLaunchVrPaint: () -> Unit,
     onLaunchLocalApp: (LocalVrApp) -> Unit,
     onLaunchCalibration: () -> Unit,
+    onOpenHandCalibration: () -> Unit,
     onOpenHostTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -359,32 +361,66 @@ fun ConnectScreen(
                             }
                         }
 
-                        // Instant 120Hz Cardboard Calibration / Optical Preview Mode
+                        // Optical Calibration & Hand-Centering Launchers
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                                .clickable(onClick = onLaunchCalibration)
-                                .testTag("launch_calibration_button")
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.RemoveRedEye,
-                                contentDescription = null,
-                                tint = PrismVioletBright,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.launch_calibration_cta),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = InkPrimary
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                                    .clickable(onClick = onLaunchCalibration)
+                                    .testTag("launch_calibration_button")
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.RemoveRedEye,
+                                    contentDescription = null,
+                                    tint = PrismVioletBright,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.launch_calibration_cta),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = InkPrimary,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color(0xFF38F2E6).copy(alpha = 0.14f))
+                                    .border(1.dp, Color(0xFF38F2E6).copy(alpha = 0.50f), RoundedCornerShape(16.dp))
+                                    .clickable(onClick = onOpenHandCalibration)
+                                    .testTag("connect_hand_calibration_button")
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CenterFocusStrong,
+                                    contentDescription = null,
+                                    tint = Color(0xFF38F2E6),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Aligner les mains",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
